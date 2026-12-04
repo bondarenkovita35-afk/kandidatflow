@@ -1,0 +1,172 @@
+# KandidatFlow
+
+A mini applicant tracking system (ATS) for small companies that recruit a few roles at a time.
+Built as a code test: something a first customer could start using quickly.
+
+- **Customers** (organizations) manage their jobs and candidates and move candidates through a
+  compact kanban board: *Ny → Granskning → Intervju → Erbjudande → Anställd / Avslagen*.
+- **Platform admins** create organizations and accounts and can work inside any organization on
+  the customer's behalf, always with the organization name visible and under their own account.
+- **Next step** reminders keep candidates from being forgotten (today / overdue filters).
+- **AI CV review** compares pasted CV text with the job requirements and suggests interview
+  questions. It is decision support only: no score, no ranking, no automatic decisions.
+
+The UI is in Swedish; code and documentation are in English.
+
+| Document | Content |
+| --- | --- |
+| [ASSUMPTIONS.md](ASSUMPTIONS.md) | Product and technical assumptions |
+| [TESTING.md](TESTING.md) | How to test, and the checks that were actually run |
+| [AI_USAGE.md](AI_USAGE.md) | Where AI tools were used and how the output was verified |
+| [DEMO_SCRIPT.md](DEMO_SCRIPT.md) | 5-minute demo script |
+
+## Tech stack
+
+- React 19 + TypeScript (strict) + Vite, Tailwind CSS, TanStack Query, React Router, dnd-kit, zod
+- Supabase: Auth (email + password), Postgres with Row Level Security, Edge Functions (Deno)
+- Vitest (unit + integration against a real Supabase project), Playwright (end-to-end)
+- Hosting: any static host (Vercel config included)
+
+## Architecture
+
+```
+Browser (React SPA, publishable anon key only)
+   │  user JWT
+   ├──► Supabase PostgREST ──► Postgres (RLS on every table)
+   │         jobs / candidates / applications / cv_analyses: organization_id + RLS
+   │         composite FKs (id, organization_id) block cross-tenant links
+   ├──► Edge Function admin-create-user  (verifies session + admin role, uses service role)
+   └──► Edge Function ai-cv-analysis     (reads data with the CALLER's rights, calls the AI provider)
+```
+
+**Data model**
+
+| Table | Purpose |
+| --- | --- |
+| `organizations` | Customer organizations (tenants) |
+| `profiles` | One per auth user: `role` (`admin`/`customer`) and `organization_id`. Source of truth for authorization |
+| `jobs` | Jobs per organization, `status` `open`/`archived` (archive keeps all data) |
+| `candidates` | Candidate profile: name, optional e-mail and LinkedIn, experience summary, CV text |
+| `applications` | Candidate ↔ job link with its own `stage` and "next step"; unique per candidate + job |
+| `cv_analyses` | Saved AI results (written only by the Edge Function) |
+| `ai_request_log` | Server-only log used for AI rate limiting |
+
+**Security model (short)**
+
+- RLS is enabled on all tables. Customers can only access rows with their own `organization_id`;
+  admins can access all organizations. Authorization reads `public.profiles`, never user-editable
+  metadata.
+- Clients have no write access to `profiles`; roles and organizations can only be set by the
+  server. Column-level grants stop clients from changing `organization_id`, `created_by` and links.
+- Composite foreign keys make it impossible (even for admins) to link a candidate and a job from
+  different organizations.
+- Accounts are created only by the `admin-create-user` Edge Function. It validates the caller's
+  session with Supabase Auth, checks the admin role in `profiles`, then creates the user with
+  trusted `app_metadata`. A database trigger creates the profile **in the same transaction** as the
+  auth user, so a user without a valid role/organization cannot exist (an auth user without valid
+  metadata is rejected).
+- Public sign-up is disabled. The first admin is created locally with the service role key
+  (`npm run create-admin`), so there is no endpoint that can grant admin rights.
+- Secret keys (service role, AI key) are only used in Edge Functions and local scripts.
+
+## Local setup
+
+Requirements: Node.js 22.18+, a Supabase project (the free plan is enough) and the Supabase CLI
+(installed as a dev dependency, run with `npx supabase`).
+
+```bash
+npm install
+cp .env.example .env.local      # fill in the values (never commit this file)
+```
+
+### 1. Supabase project
+
+1. Create a project at <https://supabase.com> (region e.g. `eu-north-1`, Stockholm).
+2. **Authentication → Sign In / Providers**: turn **off** "Allow new users to sign up". Keep the
+   email provider on. (`supabase/config.jsonc` has the same settings for a local stack.)
+3. Link the CLI and apply the migrations:
+
+   ```bash
+   npx supabase login
+   npx supabase link --project-ref <project-ref>
+   npx supabase db push --remote
+   ```
+
+4. Deploy the Edge Functions:
+
+   ```bash
+   npx supabase functions deploy admin-create-user --no-verify-jwt --use-api
+   npx supabase functions deploy ai-cv-analysis --no-verify-jwt --use-api
+   ```
+
+   Both functions verify the session themselves (`auth.getUser`) and check the role in
+   `public.profiles`.
+
+5. Optional, for the AI feature (Google Gemini has a free tier; Anthropic is also supported):
+
+   ```bash
+   npx supabase secrets set AI_PROVIDER=gemini AI_API_KEY=<your key>
+   # optional: AI_MODEL=<model id>
+   ```
+
+   Without a key the app shows "AI-funktionen är inte konfigurerad" and everything else works.
+
+6. Put the project URL and the **anon / publishable** key in `.env.local` as `VITE_SUPABASE_URL`
+   and `VITE_SUPABASE_ANON_KEY`. For the scripts and integration tests also add
+   `SUPABASE_SERVICE_ROLE_KEY` (server-side only; never prefix it with `VITE_`).
+
+### 2. Create the first admin
+
+```bash
+# in .env.local: ADMIN_EMAIL, ADMIN_PASSWORD (min 10 chars), ADMIN_FULL_NAME
+npm run create-admin
+```
+
+Further admins and customer accounts are created in the app (**Administration → Nytt konto**).
+
+### 3. Demo data (optional, explicit)
+
+```bash
+# in .env.local: SEED_PASSWORD (min 10 chars)
+npm run seed            # two fictional organizations with users, jobs and candidates
+npm run seed -- --reset # recreate only the demo organizations and demo users
+```
+
+The seed never runs automatically. All names, companies and e-mail addresses are fictional
+(`*.example.com`).
+
+### 4. Run
+
+```bash
+npm run dev        # http://localhost:5173
+```
+
+## Quality checks
+
+```bash
+npm run typecheck
+npm run lint
+npm test                    # unit tests
+npm run test:integration    # security / tenant isolation against the real Supabase project
+npm run test:e2e            # Playwright: full user journey through the UI
+npm run build
+```
+
+Integration and e2e tests create their own temporary organizations and users and delete them
+afterwards. See [TESTING.md](TESTING.md).
+
+## Deployment (Vercel)
+
+1. Import the repository in Vercel (framework preset: Vite).
+2. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` as environment variables.
+3. Deploy. `vercel.json` rewrites all routes to `index.html` so deep links work.
+4. In Supabase **Authentication → URL Configuration**, set the Site URL to the deployed URL.
+
+## Limitations
+
+- No password reset by e-mail in the MVP (an admin creates accounts and hands over the initial
+  password). Users can't change e-mail.
+- CV is pasted as text; PDF upload / parsing is not implemented.
+- No public job board, e-mail or calendar integration.
+- Supabase free projects pause after 7 days without activity and need to be resumed in the
+  dashboard.
