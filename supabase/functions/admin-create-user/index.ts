@@ -1,9 +1,10 @@
 // Creates a platform admin or customer account. Callable only by admins.
 //
 // Atomicity: the auth user is created with trusted app_metadata (role, organization_id,
-// full_name). A database trigger creates the matching profile in the same transaction,
-// so a half-created account (auth user without a valid profile) cannot exist. As an
-// extra safeguard the function verifies the profile and deletes the user if it is missing.
+// full_name). A database trigger on auth.users creates the matching profile as soon as the
+// metadata is written. An auth user without a profile has no access at all. As a safeguard
+// against half-created accounts, the function verifies the profile and deletes the auth
+// user again if it is missing.
 import { z } from "npm:zod@4.6.7";
 import { authenticate, corsHeaders, errorResponse, json, serviceClient } from "../_shared/http.ts";
 

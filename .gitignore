@@ -39,3 +39,6 @@ coverage
 # Local tooling
 .claude
 CLAUDE.md
+
+.vercel
+.env*

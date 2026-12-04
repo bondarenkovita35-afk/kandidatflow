@@ -303,11 +303,37 @@ d('tenant isolation and access control', () => {
     expect(ghosts.data).toEqual([])
   })
 
-  it('auth users cannot exist without a valid profile (DB trigger)', async () => {
+  it('auth users without trusted app_metadata get no profile and no access (DB trigger)', async () => {
+    const pw = 'longenough123-noprofile'
+    const email = `noprofile-${runId}@kandidatflow-test.example.com`
+    const { data, error } = await svc.auth.admin.createUser({ email, password: pw, email_confirm: true })
+    if (data.user) createdUserIds.push(data.user.id)
+    expect(error).toBeNull()
+    const profile = await svc.from('profiles').select('id').eq('id', data.user!.id)
+    expect(profile.data).toEqual([])
+
+    // Even with a valid session, a user without a profile sees nothing and can write nothing.
+    const ghost = await signIn(email, pw, data.user!.id)
+    for (const table of ['organizations', 'jobs', 'candidates', 'applications', 'profiles']) {
+      const res = await ghost.client.from(table).select('id')
+      expect(res.data ?? []).toEqual([])
+    }
+    const insert = await ghost.client.from('jobs').insert({ organization_id: orgA, title: 'Ghost job' })
+    expect(insert.error).not.toBeNull()
+    const createViaFn = await callFunction(
+      'admin-create-user',
+      { email: `ghost2-${runId}@example.com`, password: 'longenough123', full_name: 'Ghost', role: 'admin' },
+      ghost.accessToken,
+    )
+    expect(createViaFn.status).toBe(403)
+  })
+
+  it('customer accounts without an organization are rejected (DB trigger)', async () => {
     const { data, error } = await svc.auth.admin.createUser({
-      email: `noprofile-${runId}@kandidatflow-test.example.com`,
+      email: `noorg-${runId}@kandidatflow-test.example.com`,
       password: 'longenough123',
       email_confirm: true,
+      app_metadata: { role: 'customer', full_name: 'No Org' },
     })
     if (data.user) createdUserIds.push(data.user.id)
     expect(error).not.toBeNull()

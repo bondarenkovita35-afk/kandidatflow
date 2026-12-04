@@ -62,9 +62,11 @@ Browser (React SPA, publishable anon key only)
   different organizations.
 - Accounts are created only by the `admin-create-user` Edge Function. It validates the caller's
   session with Supabase Auth, checks the admin role in `profiles`, then creates the user with
-  trusted `app_metadata`. A database trigger creates the profile **in the same transaction** as the
-  auth user, so a user without a valid role/organization cannot exist (an auth user without valid
-  metadata is rejected).
+  trusted `app_metadata` (writable only with the service role). A database trigger on
+  `auth.users` creates the profile as soon as valid `app_metadata` is present; a customer without
+  an organization is rejected. An auth user without trusted metadata gets no profile and therefore
+  has no access at all (every RLS check reads `profiles`). If the profile is missing after
+  creation, the function deletes the auth user again, so there are no half-created accounts.
 - Public sign-up is disabled. The first admin is created locally with the service role key
   (`npm run create-admin`), so there is no endpoint that can grant admin rights.
 - Secret keys (service role, AI key) are only used in Edge Functions and local scripts.

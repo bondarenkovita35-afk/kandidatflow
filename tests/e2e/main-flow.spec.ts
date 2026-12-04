@@ -63,7 +63,7 @@ test('admin onboards a customer who runs a recruitment', async ({ page }) => {
 
   await page.getByRole('button', { name: '+ Nytt konto' }).click()
   const dlg = page.getByRole('dialog')
-  await dlg.getByLabel('Organisation').selectOption({ label: orgName })
+  await dlg.getByRole('combobox', { name: 'Organisation' }).selectOption({ label: orgName })
   await dlg.getByLabel('Namn').fill('Kim Kund')
   await dlg.getByLabel('E-post').fill(customerEmail)
   const customerPassword = await dlg.getByLabel('Startlösenord').inputValue()
@@ -110,20 +110,24 @@ test('admin onboards a customer who runs a recruitment', async ({ page }) => {
   await form.getByLabel('Namn').fill('Alva Exempel')
   await form.getByLabel('LinkedIn').fill('https://www.linkedin.com/in/alva-exempel')
   await form.getByRole('button', { name: 'Lägg till kandidat' }).click()
-  await expect(column(page, 'ny').getByText('Alva Exempel')).toBeVisible()
+  await expect(column(page, 'ny').getByRole('button', { name: 'Alva Exempel', exact: true })).toBeVisible()
 
   await page.getByRole('button', { name: '+ Ny kandidat' }).click()
   form = page.getByRole('dialog')
   await form.getByLabel('Tjänst').selectOption({ label: 'Backendutvecklare' })
   await form.getByLabel('Namn').fill('Bo Bengtsson')
   await form.getByRole('button', { name: 'Lägg till kandidat' }).click()
-  await expect(column(page, 'ny').getByText('Bo Bengtsson')).toBeVisible()
+  await expect(column(page, 'ny').getByRole('button', { name: 'Bo Bengtsson', exact: true })).toBeVisible()
 
   // 7. Change stage with the accessible control; persists after reload
+  const saved = page.waitForResponse(
+    (r) => r.url().includes('/rest/v1/applications') && r.request().method() === 'PATCH',
+  )
   await page.getByLabel('Etapp för Alva Exempel').selectOption('intervju')
-  await expect(column(page, 'intervju').getByText('Alva Exempel')).toBeVisible()
+  await expect(column(page, 'intervju').getByRole('button', { name: 'Alva Exempel', exact: true })).toBeVisible()
+  expect((await saved).ok()).toBe(true)
   await page.reload()
-  await expect(column(page, 'intervju').getByText('Alva Exempel')).toBeVisible()
+  await expect(column(page, 'intervju').getByRole('button', { name: 'Alva Exempel', exact: true })).toBeVisible()
 
   // 9. Same candidate on another job, independent stage
   await page.getByRole('link', { name: 'Kandidater' }).click()
@@ -131,14 +135,14 @@ test('admin onboards a customer who runs a recruitment', async ({ page }) => {
   await page.getByRole('dialog').getByLabel('Tjänst').selectOption({ label: 'Backendutvecklare' })
   await page.getByRole('dialog').getByRole('button', { name: 'Koppla' }).click()
   await page.getByRole('link', { name: 'Tavla' }).click()
-  await expect(column(page, 'intervju').getByText('Alva Exempel')).toHaveCount(1)
-  await expect(column(page, 'ny').getByText('Alva Exempel')).toHaveCount(1)
+  await expect(column(page, 'intervju').getByRole('button', { name: 'Alva Exempel', exact: true })).toHaveCount(1)
+  await expect(column(page, 'ny').getByRole('button', { name: 'Alva Exempel', exact: true })).toHaveCount(1)
 
   // 8. Job + name filters together, case-insensitive, stored in URL
   await page.getByLabel('Tjänst').selectOption({ label: 'Backendutvecklare' })
   await page.getByLabel('Kandidatnamn').fill('alva')
   await expect(page.getByTestId('candidate-card')).toHaveCount(1)
-  await expect(column(page, 'ny').getByText('Alva Exempel')).toBeVisible()
+  await expect(column(page, 'ny').getByRole('button', { name: 'Alva Exempel', exact: true })).toBeVisible()
   await page.reload()
   await expect(page.getByTestId('candidate-card')).toHaveCount(1)
   await page.getByLabel('Kandidatnamn').fill('zzz')
