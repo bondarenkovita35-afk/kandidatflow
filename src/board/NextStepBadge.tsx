@@ -1,4 +1,5 @@
-import { formatIsoDateSv } from '../lib/dates'
+import { t } from '../i18n/i18n'
+import { formatIsoDate } from '../lib/dates'
 import { reminderState } from '../lib/reminders'
 import type { Application } from '../lib/types'
 
@@ -8,7 +9,7 @@ export function NextStepBadge({ app, today }: { app: Fields; today: string }) {
   const state = reminderState(app, today)
   if (state === 'none') return null
 
-  const date = app.next_action_due ? formatIsoDateSv(app.next_action_due, today) : null
+  const date = app.next_action_due ? formatIsoDate(app.next_action_due, today) : null
   const tone =
     state === 'overdue'
       ? 'border-red-200 bg-red-50 text-red-800'
@@ -18,7 +19,15 @@ export function NextStepBadge({ app, today }: { app: Fields; today: string }) {
           ? 'border-slate-200 bg-slate-50 text-slate-500'
           : 'border-blue-100 bg-blue-50/60 text-slate-700'
   const status =
-    state === 'overdue' ? 'Försenad' : state === 'today' ? 'Idag' : state === 'done' ? 'Klar' : state === 'inactive' ? 'Ej aktiv' : null
+    state === 'overdue'
+      ? t('Försenad')
+      : state === 'today'
+        ? t('Idag')
+        : state === 'done'
+          ? t('Klar')
+          : state === 'inactive'
+            ? t('Ej aktiv')
+            : null
 
   return (
     <div className={`mt-2 rounded border px-2 py-1 text-xs ${tone}`} data-testid="next-step" data-state={state}>

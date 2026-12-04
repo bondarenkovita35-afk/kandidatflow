@@ -12,6 +12,30 @@ describe('AI prompt safety', () => {
     expect(out).toContain('React sedan 2020')
   })
 
+  it('removes names with Swedish and Cyrillic letters (Unicode word boundaries)', () => {
+    expect(redactContactDetails('Åsa Öberg arbetar med React. ÖBERG leder teamet.', 'Åsa Öberg')).toBe(
+      '[namn] [namn] arbetar med React. [namn] leder teamet.',
+    )
+    expect(redactContactDetails('Анна Иванова — разработчик. Иванова знает SQL.', 'Анна Иванова')).toBe(
+      '[namn] [namn] — разработчик. [namn] знает SQL.',
+    )
+    // Only whole words: "Åsa" must not be removed from "Åsalund".
+    expect(redactContactDetails('Bor i Åsalund.', 'Åsa Berg')).toBe('Bor i Åsalund.')
+    // Hyphenated first names are split into parts.
+    expect(redactContactDetails('Anna-Karin Lind', 'Anna-Karin Lind')).toBe('[namn]-[namn] [namn]')
+  })
+
+  it('does not mistake year ranges and dates for phone numbers', () => {
+    const cv = 'React-utvecklare 2018-2024. Konsult 2015 – 2018. Start 2020-01-15. 120 000 användare.'
+    expect(redactContactDetails(cv, 'X Y')).toBe(cv)
+  })
+
+  it('removes common phone formats', () => {
+    for (const phone of ['070-123 45 67', '+46 70 123 45 67', '+46 (0)70-123 45 67', '0046 8 123 456 78', '08-123 456 78']) {
+      expect(redactContactDetails(`Ring ${phone} idag`, 'X Y')).toBe('Ring [telefon borttagen] idag')
+    }
+  })
+
   it('treats CV and job text as data and neutralises injected delimiters', () => {
     const p = buildPrompt({
       jobTitle: 'Dev',

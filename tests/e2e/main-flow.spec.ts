@@ -1,22 +1,30 @@
 // End-to-end: the full user journey through the real UI and the real Supabase backend.
 import { expect, test, type Page } from '@playwright/test'
-import { createClient } from '@supabase/supabase-js'
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { randomBytes, randomUUID } from 'node:crypto'
 
-const url = process.env.VITE_SUPABASE_URL ?? ''
-const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY ?? ''
-test.skip(!url || !serviceKey, 'Supabase credentials missing in .env.local')
+// The configuration is checked BEFORE any client is created, so `--list` and runs without
+// .env.local work: the tests are then reported as skipped instead of crashing at import time.
+const url = process.env.VITE_SUPABASE_URL?.trim() ?? ''
+const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ?? ''
+const configured = url !== '' && serviceKey !== ''
+test.skip(!configured, 'Supabase credentials missing (VITE_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY in .env.local)')
 
-const svc = createClient(url, serviceKey, { auth: { persistSession: false } })
+let svcClient: SupabaseClient | null = null
+function svc(): SupabaseClient {
+  svcClient ??= createClient(url, serviceKey, { auth: { persistSession: false } })
+  return svcClient
+}
 const run = randomUUID().slice(0, 6)
 const adminEmail = `e2e-${run}-admin@kandidatflow-test.example.com`
 const adminPassword = randomBytes(15).toString('base64url')
 const customerEmail = `e2e-${run}-kund@kandidatflow-test.example.com`
 const orgName = `E2E Org ${run}`
+const jobsErrorOrgName = `E2E Jobbfel ${run}`
 const userIds: string[] = []
 
 test.beforeAll(async () => {
-  const { data, error } = await svc.auth.admin.createUser({
+  const { data, error } = await svc().auth.admin.createUser({
     email: adminEmail,
     password: adminPassword,
     email_confirm: true,
@@ -27,10 +35,10 @@ test.beforeAll(async () => {
 })
 
 test.afterAll(async () => {
-  const { data: p } = await svc.from('profiles').select('id').eq('email', customerEmail)
+  const { data: p } = await svc().from('profiles').select('id').eq('email', customerEmail)
   for (const row of p ?? []) userIds.push(row.id)
-  for (const id of userIds) await svc.auth.admin.deleteUser(id)
-  await svc.from('organizations').delete().eq('name', orgName)
+  for (const id of userIds) await svc().auth.admin.deleteUser(id)
+  await svc().from('organizations').delete().in('name', [orgName, jobsErrorOrgName])
 })
 
 async function login(page: Page, email: string, password: string) {
@@ -68,8 +76,14 @@ test('admin onboards a customer who runs a recruitment', async ({ page }) => {
   await dlg.getByLabel('E-post').fill(customerEmail)
   const customerPassword = await dlg.getByLabel('Startlösenord').inputValue()
   expect(customerPassword.length).toBeGreaterThanOrEqual(10)
+  // 5 (demo safety): passwords are masked by default so they don't end up in recordings.
+  await expect(dlg.getByLabel('Startlösenord')).toHaveAttribute('type', 'password')
   await dlg.getByRole('button', { name: 'Skapa konto' }).click()
-  await expect(page.getByRole('dialog', { name: 'Kontot skapades' })).toContainText(customerEmail)
+  const createdDialog = page.getByRole('dialog', { name: 'Kontot skapades' })
+  await expect(createdDialog).toContainText(customerEmail)
+  await expect(createdDialog).not.toContainText(customerPassword)
+  await createdDialog.getByRole('button', { name: 'Visa' }).click()
+  await expect(createdDialog.getByTestId('secret-value')).toHaveText(customerPassword)
   await page.getByRole('button', { name: 'Klar' }).click()
 
   // 10. Admin works inside the organization; the name is always shown
@@ -183,4 +197,50 @@ test('16: backend outage shows a clear message (mobile viewport)', async ({ page
   await page.reload()
   await expect(page.getByRole('alert').first()).toBeVisible()
   await page.unroute('**/rest/v1/**')
+})
+
+test('jobs failing to load shows an error with retry, not an empty board', async ({ page }) => {
+  const { data: org, error } = await svc().from('organizations').insert({ name: jobsErrorOrgName }).select('id').single()
+  if (error) throw error
+  await svc().from('jobs').insert({ organization_id: org.id, title: 'Testtjänst' })
+
+  await login(page, adminEmail, adminPassword)
+  await page
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('heading', { name: jobsErrorOrgName }) })
+    .getByRole('button', { name: 'Arbeta i organisationen' })
+    .click()
+  await expect(page.getByRole('heading', { name: 'Rekryteringstavla' })).toBeVisible()
+
+  // Only the jobs request fails; the board request still works.
+  await page.route(/\/rest\/v1\/jobs\?/, (route) => route.abort('internetdisconnected'))
+  await page.reload()
+  const jobsError = page.getByTestId('jobs-load-error')
+  await expect(jobsError).toBeVisible()
+  await expect(jobsError).toContainText('Tjänsterna kunde inte hämtas')
+  await expect(page.getByText('Tavlan är tom')).toHaveCount(0)
+
+  await page.unroute(/\/rest\/v1\/jobs\?/)
+  await jobsError.getByRole('button', { name: 'Försök igen' }).click()
+  await expect(jobsError).toHaveCount(0)
+  await expect(page.getByRole('combobox', { name: 'Tjänst (valfritt)' })).toContainText('Testtjänst')
+})
+
+test('the interface can be switched between Swedish and English', async ({ page }) => {
+  await page.goto('/login')
+  await page.getByRole('button', { name: 'English' }).click()
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
+  await page.getByLabel('E-mail').fill(adminEmail)
+  await page.getByLabel('Password').fill(adminPassword)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.getByRole('heading', { name: 'Administration' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '+ New account' })).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+
+  // The choice survives a reload, and switching back restores Swedish.
+  await page.reload()
+  await expect(page.getByRole('button', { name: '+ New account' })).toBeVisible()
+  await page.getByRole('button', { name: 'Svenska' }).click()
+  await expect(page.getByRole('button', { name: '+ Nytt konto' })).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'sv')
 })

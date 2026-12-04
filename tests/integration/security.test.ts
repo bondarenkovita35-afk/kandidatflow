@@ -340,6 +340,35 @@ d('tenant isolation and access control', () => {
     expect(data.user).toBeNull()
   })
 
+  it('AI rate limit reservation is atomic under parallel requests and server-only', async () => {
+    // Parallel requests for the same user: only one may pass the 10-second gap.
+    const parallel = await Promise.all(
+      Array.from({ length: 8 }, () =>
+        svc.rpc('reserve_ai_request', { p_user_id: a2.id, p_max_per_hour: 20, p_min_seconds_between: 10 }),
+      ),
+    )
+    expect(parallel.map((r) => r.error)).toEqual(Array(8).fill(null))
+    expect(parallel.filter((r) => r.data === 'ok')).toHaveLength(1)
+    expect(parallel.filter((r) => r.data === 'too_soon')).toHaveLength(7)
+
+    // Hourly cap: parallel calls without a gap never exceed the limit.
+    const capped = await Promise.all(
+      Array.from({ length: 6 }, () =>
+        svc.rpc('reserve_ai_request', { p_user_id: b.id, p_max_per_hour: 3, p_min_seconds_between: 0 }),
+      ),
+    )
+    expect(capped.filter((r) => r.data === 'ok')).toHaveLength(3)
+    expect(capped.filter((r) => r.data === 'hourly_limit')).toHaveLength(3)
+    const logged = await svc.from('ai_request_log').select('id').eq('user_id', b.id)
+    expect(logged.data).toHaveLength(3)
+
+    // Clients cannot call it or read the log.
+    const direct = await a.client.rpc('reserve_ai_request', { p_user_id: a.id, p_max_per_hour: 1000, p_min_seconds_between: 0 })
+    expect(direct.error).not.toBeNull()
+    const read = await a.client.from('ai_request_log').select('id')
+    expect(read.data ?? []).toEqual([])
+  })
+
   it('18: AI function enforces access and reports configuration honestly', async () => {
     const status = await callFunction('ai-cv-analysis', { action: 'status' }, a.accessToken)
     expect(status.status).toBe(200)

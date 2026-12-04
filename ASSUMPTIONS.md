@@ -54,15 +54,22 @@
   stage changes. The model is told not to draw conclusions about age, gender, origin, health or
   other personal characteristics. (Recruitment is a high-risk area under the EU AI Act, which is
   another reason to keep a human in the loop.)
-- Only the needed text is sent: the candidate's name, e-mail addresses, phone numbers and links are
-  removed from the CV before it leaves the server. CV and job text are wrapped as data, and the
-  model is instructed to ignore instructions inside them (prompt-injection defence).
+- Only the needed text is sent. Before the CV leaves the server, the candidate's name (Unicode
+  aware, e.g. "Åsa Öberg" or Cyrillic names), e-mail addresses, phone numbers and links are
+  filtered out. This is **best effort, not a guarantee**: other personal data (e.g. names of
+  references, addresses) can remain, so the UI tells users not to paste sensitive personal data.
+  CV and job text are wrapped as data, and the model is instructed to ignore instructions inside
+  them (prompt-injection defence).
 - Every quote returned by the model is checked against the CV; quotes that don't appear verbatim
-  are flagged in the UI.
+  are flagged. A requirement is only shown as supported when at least one quote was found
+  verbatim; otherwise it is shown as **"Kräver kontroll"** (needs review).
 - Provider is configurable (Google Gemini by default because it has a free tier; Anthropic also
   supported). Without a key the UI honestly says the feature is not configured.
 - Limits: 20 requests per user per hour, at least 10 s between requests, CV text max 12 000
-  characters sent.
+  characters sent. The limit is checked and reserved atomically in the database (one transaction
+  with a per-user lock), so parallel requests cannot slip through. The 45 s timeout covers the
+  whole provider response, including reading the body.
+- The AI writes its result in the current UI language (Swedish or English).
 
 ## Technical
 
@@ -70,5 +77,9 @@
   Functions; everything else goes directly from the browser to PostgREST, protected by RLS.
 - The role lives in `public.profiles`, written only by the server. `user_metadata` is
   user-editable and is never used for authorization.
-- Swedish UI, English code and docs. Times shown in Europe/Stockholm.
+- The UI is Swedish by default with an **SV / EN switch** (the choice is stored in the browser).
+  Swedish texts are the translation keys; a unit test fails if a string has no English
+  translation. Code and docs are in English. Times are shown in Europe/Stockholm.
+- Passwords are masked by default in the UI (login, initial password, the "account created"
+  dialog) so they don't end up in screenshots or screen recordings.
 - Free tiers only (Supabase Free, Vercel Hobby, Gemini free tier).

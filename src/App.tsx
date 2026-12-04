@@ -4,6 +4,7 @@ import { useAuth } from './auth/AuthProvider'
 import { OrgProvider, useOrg } from './auth/OrgProvider'
 import { Layout } from './components/Layout'
 import { Button, EmptyState, ErrorState, PageLoader } from './components/ui'
+import { t } from './i18n/i18n'
 import { isSupabaseConfigured } from './lib/supabase'
 import { AdminPage } from './pages/AdminPage'
 import { BoardPage } from './pages/BoardPage'
@@ -18,19 +19,19 @@ export default function App() {
   if (!isSupabaseConfigured) {
     return (
       <main className="mx-auto max-w-lg p-8">
-        <ErrorState message="Appen saknar Supabase-konfiguration (VITE_SUPABASE_URL och VITE_SUPABASE_ANON_KEY). Se README." />
+        <ErrorState message={t('Appen saknar Supabase-konfiguration (VITE_SUPABASE_URL och VITE_SUPABASE_ANON_KEY). Se README.')} />
       </main>
     )
   }
 
-  if (status === 'loading') return <PageLoader label="Startar KandidatFlow…" />
+  if (status === 'loading') return <PageLoader label={t('Startar KandidatFlow…')} />
 
   if (status === 'error') {
     return (
       <main className="mx-auto flex max-w-lg flex-col gap-3 p-8">
-        <ErrorState message={error ?? 'Något gick fel.'} onRetry={reloadProfile} />
+        <ErrorState message={error ? t(error) : t('Något gick fel.')} onRetry={reloadProfile} />
         <Button variant="ghost" onClick={() => void signOut()}>
-          Logga ut
+          {t('Logga ut')}
         </Button>
       </main>
     )
@@ -62,9 +63,9 @@ export default function App() {
           <Route
             path="*"
             element={
-              <EmptyState title="Sidan finns inte">
+              <EmptyState title={t('Sidan finns inte')}>
                 <a className="text-blue-700 underline" href="/">
-                  Till tavlan
+                  {t('Till tavlan')}
                 </a>
               </EmptyState>
             }
@@ -87,7 +88,7 @@ function RequireOrg({ children }: { children: ReactNode }) {
   const { orgId, isAdmin } = useOrg()
   if (orgId) return <>{children}</>
   if (isAdmin) return <Navigate to="/admin" replace />
-  return <ErrorState message="Ditt konto är inte kopplat till någon organisation. Kontakta administratören." />
+  return <ErrorState message={t('Ditt konto är inte kopplat till någon organisation. Kontakta administratören.')} />
 }
 
 function RequireAdmin({ children }: { children: ReactNode }) {

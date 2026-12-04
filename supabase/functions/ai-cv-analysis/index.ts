@@ -15,6 +15,7 @@ const BodySchema = z
   .object({
     action: z.enum(["status", "analyze"]),
     application_id: z.string().uuid().optional(),
+    language: z.enum(["sv", "en"]).optional(),
   })
   .strict();
 
@@ -86,23 +87,26 @@ Deno.serve(async (req) => {
     return errorResponse(400, "job_incomplete", "Tjänsten saknar beskrivning och krav.");
   }
 
-  // Rate limiting (counts every attempt, also failed ones).
-  const hourAgo = new Date(Date.now() - 3600_000).toISOString();
-  const { data: recent, error: rateError } = await admin
-    .from("ai_request_log")
-    .select("created_at")
-    .eq("user_id", auth.user.id)
-    .gte("created_at", hourAgo)
-    .order("created_at", { ascending: false });
-  if (rateError) return errorResponse(500, "server_error", "Kunde inte kontrollera begränsningar.");
-  if ((recent?.length ?? 0) >= RATE_LIMIT_PER_HOUR) {
+  // Rate limiting: check and reserve atomically in the database (one transaction with a
+  // per-user lock), so parallel requests cannot pass together. Every attempt counts.
+  const { data: reservation, error: rateError } = await admin.rpc("reserve_ai_request", {
+    p_user_id: auth.user.id,
+    p_max_per_hour: RATE_LIMIT_PER_HOUR,
+    p_min_seconds_between: MIN_SECONDS_BETWEEN_REQUESTS,
+  });
+  if (rateError) {
+    console.error("AI rate limit reservation failed", { code: rateError.code });
+    return errorResponse(500, "server_error", "Kunde inte kontrollera begränsningar.");
+  }
+  if (reservation === "hourly_limit") {
     return errorResponse(429, "rate_limited", "För många AI-förfrågningar. Försök igen senare.");
   }
-  const last = recent?.[0]?.created_at;
-  if (last && Date.now() - new Date(last).getTime() < MIN_SECONDS_BETWEEN_REQUESTS * 1000) {
+  if (reservation === "too_soon") {
     return errorResponse(429, "rate_limited", "Vänta några sekunder innan du försöker igen.");
   }
-  await admin.from("ai_request_log").insert({ user_id: auth.user.id });
+  if (reservation !== "ok") {
+    return errorResponse(500, "server_error", "Kunde inte kontrollera begränsningar.");
+  }
 
   // Only the necessary text is sent: no name, e-mail, phone or links.
   const cvText = redactContactDetails(candidate.cv_text, candidate.full_name);
@@ -111,6 +115,7 @@ Deno.serve(async (req) => {
     jobDescription: job.description,
     jobRequirements: job.requirements,
     cvText,
+    language: parsed.data.language ?? "sv",
   });
 
   let rawOutput: string;

@@ -1,4 +1,7 @@
 import type { Prompt } from "./prompt.ts";
+import { requestJson } from "./request.ts";
+
+export { ProviderError, TimeoutError } from "./request.ts";
 
 export type AiProvider = "gemini" | "anthropic";
 
@@ -7,15 +10,6 @@ export interface AiConfig {
   model: string;
   apiKey: string;
 }
-
-export class TimeoutError extends Error {}
-export class ProviderError extends Error {
-  constructor(public status: number) {
-    super(`Provider returned HTTP ${status}`);
-  }
-}
-
-const TIMEOUT_MS = 45_000;
 
 const DEFAULT_MODELS: Record<AiProvider, string> = {
   gemini: "gemini-flash-latest",
@@ -30,19 +24,6 @@ export function getAiConfig(): AiConfig | null {
   if (provider !== "gemini" && provider !== "anthropic") return null;
   const model = Deno.env.get("AI_MODEL")?.trim() || DEFAULT_MODELS[provider];
   return { provider, model, apiKey };
-}
-
-async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-  try {
-    return await fetch(url, { ...init, signal: controller.signal });
-  } catch (e) {
-    if ((e as Error).name === "AbortError") throw new TimeoutError("timeout");
-    throw e;
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 const RESPONSE_SCHEMA = {
@@ -69,7 +50,8 @@ const RESPONSE_SCHEMA = {
 export async function callModel(config: AiConfig, prompt: Prompt): Promise<string> {
   if (config.provider === "gemini") {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.model)}:generateContent`;
-    const res = await fetchWithTimeout(url, {
+    // deno-lint-ignore no-explicit-any
+    const data: any = await requestJson(url, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": config.apiKey },
       body: JSON.stringify({
@@ -83,8 +65,6 @@ export async function callModel(config: AiConfig, prompt: Prompt): Promise<strin
         },
       }),
     });
-    if (!res.ok) throw new ProviderError(res.status);
-    const data = await res.json();
     const text = data?.candidates?.[0]?.content?.parts
       ?.map((p: { text?: string }) => p.text ?? "")
       .join("");
@@ -92,7 +72,8 @@ export async function callModel(config: AiConfig, prompt: Prompt): Promise<strin
     return text;
   }
 
-  const res = await fetchWithTimeout("https://api.anthropic.com/v1/messages", {
+  // deno-lint-ignore no-explicit-any
+  const data: any = await requestJson("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -107,8 +88,6 @@ export async function callModel(config: AiConfig, prompt: Prompt): Promise<strin
       messages: [{ role: "user", content: prompt.user }],
     }),
   });
-  if (!res.ok) throw new ProviderError(res.status);
-  const data = await res.json();
   const text = (data?.content ?? [])
     .filter((b: { type: string }) => b.type === "text")
     .map((b: { text: string }) => b.text)

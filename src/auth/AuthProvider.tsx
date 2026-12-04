@@ -1,6 +1,7 @@
 import type { Session } from '@supabase/supabase-js'
 import { useQueryClient } from '@tanstack/react-query'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { msg } from '../i18n/i18n'
 import { supabase } from '../lib/supabase'
 import type { Profile } from '../lib/types'
 
@@ -10,6 +11,7 @@ interface AuthContextValue {
   status: AuthStatus
   session: Session | null
   profile: Profile | null
+  /** Swedish source text; translate with t() when displaying. */
   error: string | null
   signIn: (email: string, password: string) => Promise<string | null>
   signOut: () => Promise<void>
@@ -65,12 +67,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .then(({ data, error: err }) => {
         if (!active) return
         if (err) {
-          setError('Kunde inte läsa din profil. Kontrollera anslutningen och försök igen.')
+          setError(msg('Kunde inte läsa din profil. Kontrollera anslutningen och försök igen.'))
           setStatus('error')
           return
         }
         if (!data) {
-          setError('Ditt konto saknar behörighet i KandidatFlow. Kontakta administratören.')
+          setError(msg('Ditt konto saknar behörighet i KandidatFlow. Kontakta administratören.'))
           setStatus('error')
           return
         }
@@ -87,10 +89,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     queryClient.clear()
     const { error: err } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
     if (!err) return null
-    if (/invalid login credentials/i.test(err.message)) return 'Fel e-postadress eller lösenord.'
-    if (err.status === 0 || /fetch/i.test(err.message)) return 'Kunde inte nå servern. Försök igen.'
-    if (err.status === 429) return 'För många inloggningsförsök. Vänta en stund.'
-    return 'Inloggningen misslyckades. Försök igen.'
+    if (/invalid login credentials/i.test(err.message)) return msg('Fel e-postadress eller lösenord.')
+    if (err.status === 0 || /fetch/i.test(err.message)) return msg('Kunde inte nå servern. Försök igen.')
+    if (err.status === 429) return msg('För många inloggningsförsök. Vänta en stund.')
+    return msg('Inloggningen misslyckades. Försök igen.')
   }, [queryClient])
 
   const signOut = useCallback(async () => {

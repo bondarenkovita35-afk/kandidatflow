@@ -11,7 +11,7 @@ Built as a code test: something a first customer could start using quickly.
 - **AI CV review** compares pasted CV text with the job requirements and suggests interview
   questions. It is decision support only: no score, no ranking, no automatic decisions.
 
-The UI is in Swedish; code and documentation are in English.
+The UI is in Swedish with an SV / EN language switch; code and documentation are in English.
 
 | Document | Content |
 | --- | --- |
@@ -23,6 +23,7 @@ The UI is in Swedish; code and documentation are in English.
 ## Tech stack
 
 - React 19 + TypeScript (strict) + Vite, Tailwind CSS, TanStack Query, React Router, dnd-kit, zod
+- Small built-in i18n (`src/i18n`): Swedish source strings, English dictionary, coverage test
 - Supabase: Auth (email + password), Postgres with Row Level Security, Edge Functions (Deno)
 - Vitest (unit + integration against a real Supabase project), Playwright (end-to-end)
 - Hosting: any static host (Vercel config included)
@@ -49,7 +50,7 @@ Browser (React SPA, publishable anon key only)
 | `candidates` | Candidate profile: name, optional e-mail and LinkedIn, experience summary, CV text |
 | `applications` | Candidate ↔ job link with its own `stage` and "next step"; unique per candidate + job |
 | `cv_analyses` | Saved AI results (written only by the Edge Function) |
-| `ai_request_log` | Server-only log used for AI rate limiting |
+| `ai_request_log` | Server-only log used for AI rate limiting (reserved atomically by `reserve_ai_request`) |
 
 **Security model (short)**
 
@@ -151,6 +152,7 @@ npm run lint
 npm test                    # unit tests
 npm run test:integration    # security / tenant isolation against the real Supabase project
 npm run test:e2e            # Playwright: full user journey through the UI
+E2E_BASE_URL=https://<deployed-url> npm run test:e2e   # same tests against a deployed frontend
 npm run build
 ```
 

@@ -6,7 +6,7 @@ import { defineConfig, loadEnv } from 'vite'
 export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss()],
   server: { port: 5173, strictPort: true },
-  build: { chunkSizeWarningLimit: 700 },
+  build: { chunkSizeWarningLimit: 800 },
   test: {
     environment: 'node',
     // Integration tests read server-side variables from .env.local (never committed).

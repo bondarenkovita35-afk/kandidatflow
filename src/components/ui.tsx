@@ -2,12 +2,14 @@ import {
   useEffect,
   useId,
   useRef,
+  useState,
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
   type ReactNode,
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from 'react'
+import { t } from '../i18n/i18n'
 
 type Variant = 'primary' | 'secondary' | 'danger' | 'ghost'
 
@@ -54,10 +56,10 @@ export function Spinner({ small = false, label }: { small?: boolean; label?: str
   )
 }
 
-export function PageLoader({ label = 'Laddar…' }: { label?: string }) {
+export function PageLoader({ label }: { label?: string }) {
   return (
     <div className="flex justify-center py-16 text-blue-700">
-      <Spinner label={label} />
+      <Spinner label={label ?? t('Laddar…')} />
     </div>
   )
 }
@@ -77,7 +79,7 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
       <p>{message}</p>
       {onRetry && (
         <Button size="sm" className="mt-3" onClick={onRetry}>
-          Försök igen
+          {t('Försök igen')}
         </Button>
       )}
     </div>
@@ -110,7 +112,7 @@ function FieldShell({ label, error, hint, required, children }: FieldShellProps)
     <div className="flex flex-col gap-1">
       <label htmlFor={id} className="text-sm font-medium text-slate-800">
         {label}
-        {required ? <span className="text-red-700"> *</span> : <span className="font-normal text-slate-500"> (valfritt)</span>}
+        {required ? <span className="text-red-700"> *</span> : <span className="font-normal text-slate-500"> ({t('valfritt')})</span>}
       </label>
       {children({ id, 'aria-invalid': error ? true : undefined, 'aria-describedby': describedBy })}
       {hint && !error && (
@@ -140,6 +142,32 @@ export function TextField({
   return (
     <FieldShell label={label} error={error} hint={hint} required={required}>
       {(a11y) => <input {...rest} {...a11y} required={required} className={inputClass} />}
+    </FieldShell>
+  )
+}
+
+/**
+ * Password input that is hidden by default (so it doesn't end up in screenshots or screen
+ * recordings) with an explicit show/hide toggle.
+ */
+export function PasswordField({
+  label,
+  error,
+  hint,
+  required,
+  ...rest
+}: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> & { label: string; error?: string; hint?: string }) {
+  const [visible, setVisible] = useState(false)
+  return (
+    <FieldShell label={label} error={error} hint={hint} required={required}>
+      {(a11y) => (
+        <div className="flex gap-2">
+          <input {...rest} {...a11y} type={visible ? 'text' : 'password'} required={required} className={inputClass} />
+          <Button size="sm" aria-pressed={visible} onClick={() => setVisible((v) => !v)} className="shrink-0">
+            {visible ? t('Dölj') : t('Visa')}
+          </Button>
+        </div>
+      )}
     </FieldShell>
   )
 }
@@ -222,7 +250,7 @@ export function Dialog({
               type="button"
               onClick={onClose}
               className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-2 focus-visible:outline-blue-600"
-              aria-label="Stäng"
+              aria-label={t('Stäng')}
             >
               <span aria-hidden="true" className="text-xl leading-none">
                 ×

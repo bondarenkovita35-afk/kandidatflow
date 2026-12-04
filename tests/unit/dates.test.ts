@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { compareIsoDates, formatIsoDateSv, isValidIsoDate, todayInStockholm } from '../../src/lib/dates'
+import { compareIsoDates, formatIsoDate, isValidIsoDate, todayInStockholm } from '../../src/lib/dates'
 import { matchesReminderFilter, reminderState } from '../../src/lib/reminders'
 
 describe('todayInStockholm', () => {
@@ -22,8 +22,9 @@ describe('date helpers', () => {
     expect(isValidIsoDate('10/12/2026')).toBe(false)
   })
   it('formats without time zone shifting', () => {
-    expect(formatIsoDateSv('2026-12-01', '2026-12-04')).toBe('1 dec')
-    expect(formatIsoDateSv('2027-01-31', '2026-12-04')).toBe('31 jan 2027')
+    expect(formatIsoDate('2026-12-01', '2026-12-04', 'sv')).toBe('1 dec')
+    expect(formatIsoDate('2027-01-31', '2026-12-04', 'sv')).toBe('31 jan 2027')
+    expect(formatIsoDate('2026-05-01', '2026-12-04', 'en')).toBe('1 May')
   })
   it('compares lexically', () => {
     expect(compareIsoDates('2026-12-09', '2026-12-10')).toBe(-1)

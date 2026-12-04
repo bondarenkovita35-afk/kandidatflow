@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRequiredOrgId } from '../auth/OrgProvider'
+import { getLang, t } from '../i18n/i18n'
 import { AppError, toAppError, toFunctionError } from '../lib/errors'
 import { supabase } from '../lib/supabase'
 import type {
@@ -156,7 +157,7 @@ export function useRemoveApplication() {
       const rows = await run<{ id: string }[]>(
         supabase.from('applications').delete().eq('id', id).eq('organization_id', orgId).select('id'),
       )
-      if (rows.length === 0) throw new AppError('Posten hittades inte eller så saknar du behörighet.', 'not_found')
+      if (rows.length === 0) throw new AppError(t('Posten hittades inte eller så saknar du behörighet.'), 'not_found')
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['org', orgId] }),
   })
@@ -240,7 +241,7 @@ export function useDeleteCandidate() {
       const rows = await run<{ id: string }[]>(
         supabase.from('candidates').delete().eq('id', id).eq('organization_id', orgId).select('id'),
       )
-      if (rows.length === 0) throw new AppError('Posten hittades inte eller så saknar du behörighet.', 'not_found')
+      if (rows.length === 0) throw new AppError(t('Posten hittades inte eller så saknar du behörighet.'), 'not_found')
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['org', orgId] }),
   })
@@ -302,10 +303,11 @@ export function useRunCvAnalysis() {
   return useMutation({
     mutationFn: async (applicationId: string) => {
       const { data, error } = await supabase.functions.invoke<{ analysis: CvAnalysis }>('ai-cv-analysis', {
-        body: { action: 'analyze', application_id: applicationId },
+        // The AI writes its result in the current UI language.
+        body: { action: 'analyze', application_id: applicationId, language: getLang() },
       })
       if (error) throw await toFunctionError(error)
-      if (!data?.analysis) throw new AppError('Tomt svar från servern.', 'empty')
+      if (!data?.analysis) throw new AppError(t('Tomt svar från servern.'), 'empty')
       return data.analysis
     },
     onSuccess: (_d, applicationId) => qc.invalidateQueries({ queryKey: keys.analyses(orgId, applicationId) }),
@@ -358,7 +360,7 @@ export function useCreateUser() {
         },
       })
       if (error) throw await toFunctionError(error)
-      if (!data?.user) throw new AppError('Tomt svar från servern.', 'empty')
+      if (!data?.user) throw new AppError(t('Tomt svar från servern.'), 'empty')
       return data.user
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['admin'] }),

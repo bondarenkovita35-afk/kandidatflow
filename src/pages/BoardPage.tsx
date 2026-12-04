@@ -7,10 +7,11 @@ import { NextStepBadge } from '../board/NextStepBadge'
 import { CandidateForm } from '../components/CandidateForm'
 import { useToast } from '../components/Toast'
 import { Button, Dialog, EmptyState, ErrorState, PageLoader, SelectField, TextField } from '../components/ui'
+import { locale, t } from '../i18n/i18n'
 import { todayInStockholm } from '../lib/dates'
 import { toAppError } from '../lib/errors'
 import { matchesReminderFilter, type ReminderFilter } from '../lib/reminders'
-import { isStage, STAGE_LABELS, STAGES, type BoardApplication, type Stage } from '../lib/types'
+import { isStage, stageLabel, STAGES, type BoardApplication, type Stage } from '../lib/types'
 
 export function BoardPage() {
   const board = useBoard()
@@ -44,11 +45,12 @@ export function BoardPage() {
   const today = todayInStockholm()
 
   const filtered = useMemo(() => {
-    const q = nameFilter.trim().toLocaleLowerCase('sv')
+    const loc = locale()
+    const q = nameFilter.trim().toLocaleLowerCase(loc)
     return (board.data ?? []).filter((a) => {
       // Archived jobs are hidden from the board unless explicitly selected.
       if (jobFilter ? a.job_id !== jobFilter : a.job.status !== 'open') return false
-      if (q && !a.candidate.full_name.toLocaleLowerCase('sv').includes(q)) return false
+      if (q && !a.candidate.full_name.toLocaleLowerCase(loc).includes(q)) return false
       return matchesReminderFilter(a, reminderFilter, today)
     })
   }, [board.data, jobFilter, nameFilter, reminderFilter, today])
@@ -66,9 +68,9 @@ export function BoardPage() {
     if (app.stage === stage) return
     try {
       await setStage.mutateAsync({ id: app.id, stage })
-      toast(`${app.candidate.full_name} flyttades till ${STAGE_LABELS[stage]}.`)
+      toast(t('{name} flyttades till {stage}.', { name: app.candidate.full_name, stage: stageLabel(stage) }))
     } catch (e) {
-      toast(`Kunde inte flytta kortet: ${toAppError(e).message}`, 'error')
+      toast(t('Kunde inte flytta kortet: {error}', { error: toAppError(e).message }), 'error')
     }
   }
 
@@ -83,29 +85,29 @@ export function BoardPage() {
     <section aria-labelledby="board-title">
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <h1 id="board-title" className="mr-2 text-xl font-semibold text-slate-900">
-          Rekryteringstavla
+          {t('Rekryteringstavla')}
         </h1>
         <div className="w-full sm:w-56">
-          <SelectField label="Tjänst" value={jobFilter} onChange={(e) => setParam('jobb', e.target.value)}>
-            <option value="">Alla öppna tjänster</option>
+          <SelectField label={t('Tjänst')} value={jobFilter} onChange={(e) => setParam('jobb', e.target.value)} disabled={jobs.isError}>
+            <option value="">{t('Alla öppna tjänster')}</option>
             {openJobs.map((j) => (
               <option key={j.id} value={j.id}>
                 {j.title}
               </option>
             ))}
-            {selectedArchivedJob && <option value={selectedArchivedJob.id}>{selectedArchivedJob.title} (arkiverad)</option>}
+            {selectedArchivedJob && <option value={selectedArchivedJob.id}>{selectedArchivedJob.title} ({t('arkiverad')})</option>}
           </SelectField>
         </div>
         <div className="w-full sm:w-56">
-          <TextField label="Kandidatnamn" type="search" value={nameFilter} onChange={(e) => setParam('namn', e.target.value)} />
+          <TextField label={t('Kandidatnamn')} type="search" value={nameFilter} onChange={(e) => setParam('namn', e.target.value)} />
         </div>
         <fieldset className="flex items-center gap-1">
-          <legend className="sr-only">Påminnelser</legend>
+          <legend className="sr-only">{t('Påminnelser')}</legend>
           {(
             [
-              ['', 'Alla'],
-              ['idag', 'Idag'],
-              ['forsenade', 'Försenade'],
+              ['', t('Alla')],
+              ['idag', t('Idag')],
+              ['forsenade', t('Försenade')],
             ] as const
           ).map(([value, label]) => (
             <button
@@ -125,11 +127,11 @@ export function BoardPage() {
         </fieldset>
         {hasFilters && (
           <Button variant="ghost" onClick={() => setParams({}, { replace: true })}>
-            Rensa filter
+            {t('Rensa filter')}
           </Button>
         )}
         <Button variant="primary" className="ml-auto" onClick={() => setCreating(true)}>
-          + Ny kandidat
+          {t('+ Ny kandidat')}
         </Button>
       </div>
 
@@ -137,26 +139,36 @@ export function BoardPage() {
         <PageLoader />
       ) : board.isError ? (
         <ErrorState message={toAppError(board.error).message} onRetry={() => void board.refetch()} />
+      ) : jobs.isError ? (
+        // Without the job list we can't tell "no open jobs" from "jobs failed to load", so
+        // show the error instead of an empty board or an empty job filter.
+        <div data-testid="jobs-load-error">
+          <ErrorState
+            message={t('Tjänsterna kunde inte hämtas: {error}', { error: toAppError(jobs.error).message })}
+            onRetry={() => void jobs.refetch()}
+          />
+        </div>
       ) : (board.data ?? []).length === 0 ? (
-        <EmptyState title="Tavlan är tom">
+        <EmptyState title={t('Tavlan är tom')}>
           {openJobs.length === 0 ? (
             <>
-              Börja med att <Link to="/jobb" className="text-blue-700 underline">skapa en tjänst</Link>, lägg sedan till kandidater.
+              {t('Börja med att')} <Link to="/jobb" className="text-blue-700 underline">{t('skapa en tjänst')}</Link>
+              {t(', lägg sedan till kandidater.')}
             </>
           ) : (
-            'Lägg till en kandidat så hamnar hen i kolumnen Ny.'
+            t('Lägg till en kandidat så hamnar hen i kolumnen Ny.')
           )}
         </EmptyState>
       ) : (
         <>
           <p className="sr-only" aria-live="polite">
-            {filtered.length} kandidatkort visas
+            {t('{count} kandidatkort visas', { count: filtered.length })}
           </p>
           {filtered.length === 0 && (
             <div className="mb-3">
-              <EmptyState title="Inga kandidater matchar filtren">
+              <EmptyState title={t('Inga kandidater matchar filtren')}>
                 <Button size="sm" onClick={() => setParams({}, { replace: true })}>
-                  Rensa filter
+                  {t('Rensa filter')}
                 </Button>
               </EmptyState>
             </div>
@@ -177,11 +189,16 @@ export function BoardPage() {
         {openApp && <ApplicationDetail app={openApp} onMove={moveTo} onClose={() => setOpenId(null)} />}
       </Dialog>
 
-      <Dialog open={creating} onClose={() => setCreating(false)} title="Ny kandidat" wide>
+      <Dialog open={creating} onClose={() => setCreating(false)} title={t('Ny kandidat')} wide>
         {creating &&
-          (openJobs.length === 0 ? (
-            <EmptyState title="Det finns ingen öppen tjänst">
-              <Link to="/jobb" className="text-blue-700 underline">Skapa en tjänst först</Link>
+          (jobs.isError ? (
+            <ErrorState
+              message={t('Tjänsterna kunde inte hämtas: {error}', { error: toAppError(jobs.error).message })}
+              onRetry={() => void jobs.refetch()}
+            />
+          ) : openJobs.length === 0 ? (
+            <EmptyState title={t('Det finns ingen öppen tjänst')}>
+              <Link to="/jobb" className="text-blue-700 underline">{t('Skapa en tjänst först')}</Link>
             </EmptyState>
           ) : (
             <CandidateForm candidate={null} openJobs={openJobs} defaultJobId={jobFilter} onDone={() => setCreating(false)} />
@@ -214,7 +231,7 @@ function Column({
       className={`flex min-h-[200px] flex-col rounded-lg border p-2 ${isOver ? 'border-blue-400 bg-blue-50' : 'border-slate-200 bg-slate-100/70'}`}
     >
       <h2 id={headingId} className="mb-2 flex items-center justify-between px-1 text-sm font-semibold text-slate-700">
-        {STAGE_LABELS[stage]}
+        {stageLabel(stage)}
         <span className="rounded-full bg-white px-2 text-xs font-medium text-slate-600">{apps.length}</span>
       </h2>
       <ul className="flex flex-col gap-2">
@@ -263,7 +280,7 @@ function Card({
       </p>
       <NextStepBadge app={app} today={today} />
       <label className="mt-2 block">
-        <span className="sr-only">Etapp för {app.candidate.full_name}</span>
+        <span className="sr-only">{t('Etapp för {name}', { name: app.candidate.full_name })}</span>
         <select
           value={app.stage}
           onChange={(e) => {
@@ -274,7 +291,7 @@ function Card({
         >
           {STAGES.map((s) => (
             <option key={s} value={s}>
-              {STAGE_LABELS[s]}
+              {stageLabel(s)}
             </option>
           ))}
         </select>

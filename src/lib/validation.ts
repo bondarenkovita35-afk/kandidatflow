@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { msg, t } from '../i18n/i18n'
 import { isValidIsoDate } from './dates'
 
 // Client-side validation mirrors the database constraints, which remain the
@@ -11,12 +12,12 @@ const requiredText = (min: number, max: number, label: string) =>
     .pipe(
       z
         .string()
-        .min(min, `${label} måste vara minst ${min} tecken.`)
-        .max(max, `${label} får vara högst ${max} tecken.`),
+        .min(min, { error: () => t('{label} måste vara minst {min} tecken.', { label: t(label), min }) })
+        .max(max, { error: () => t('{label} får vara högst {max} tecken.', { label: t(label), max }) }),
     )
 
 const optionalText = (max: number, label: string) =>
-  z.string().max(max, `${label} får vara högst ${max} tecken.`)
+  z.string().max(max, { error: () => t('{label} får vara högst {max} tecken.', { label: t(label), max }) })
 
 export const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 export const LINKEDIN_RE = /^https:\/\/([a-z0-9-]+\.)?linkedin\.com\/[^\s<>"]*$/i
@@ -24,29 +25,29 @@ export const LINKEDIN_RE = /^https:\/\/([a-z0-9-]+\.)?linkedin\.com\/[^\s<>"]*$/
 const optionalEmail = z
   .string()
   .transform((s) => s.trim())
-  .refine((s) => s === '' || (s.length <= 254 && EMAIL_RE.test(s)), 'Ange en giltig e-postadress.')
+  .refine((s) => s === '' || (s.length <= 254 && EMAIL_RE.test(s)), { error: () => t('Ange en giltig e-postadress.') })
 
 const optionalLinkedIn = z
   .string()
   .transform((s) => s.trim())
   .refine(
     (s) => s === '' || (s.length <= 300 && LINKEDIN_RE.test(s)),
-    'Ange en LinkedIn-länk som börjar med https://www.linkedin.com/',
+    { error: () => t('Ange en LinkedIn-länk som börjar med https://www.linkedin.com/') },
   )
 
 export const jobSchema = z.object({
-  title: requiredText(2, 150, 'Titeln'),
-  description: optionalText(5000, 'Beskrivningen'),
-  requirements: optionalText(5000, 'Kraven'),
+  title: requiredText(2, 150, msg('Titeln')),
+  description: optionalText(5000, msg('Beskrivningen')),
+  requirements: optionalText(5000, msg('Kraven')),
 })
 export type JobInput = z.infer<typeof jobSchema>
 
 export const candidateSchema = z.object({
-  full_name: requiredText(2, 120, 'Namnet'),
+  full_name: requiredText(2, 120, msg('Namnet')),
   email: optionalEmail,
   linkedin_url: optionalLinkedIn,
-  experience_summary: optionalText(2000, 'Erfarenhetssammanfattningen'),
-  cv_text: optionalText(20000, 'CV-texten'),
+  experience_summary: optionalText(2000, msg('Erfarenhetssammanfattningen')),
+  cv_text: optionalText(20000, msg('CV-texten')),
 })
 export type CandidateInput = z.infer<typeof candidateSchema>
 
@@ -58,38 +59,38 @@ export const nextStepSchema = z
   })
   .superRefine((v, ctx) => {
     if (v.next_action !== '' && (v.next_action.length < 2 || v.next_action.length > 200)) {
-      ctx.addIssue({ code: 'custom', path: ['next_action'], message: 'Åtgärden ska vara 2–200 tecken.' })
+      ctx.addIssue({ code: 'custom', path: ['next_action'], message: t('Åtgärden ska vara 2–200 tecken.') })
     }
     if (v.next_action_due !== '' && !isValidIsoDate(v.next_action_due)) {
-      ctx.addIssue({ code: 'custom', path: ['next_action_due'], message: 'Ange ett giltigt datum.' })
+      ctx.addIssue({ code: 'custom', path: ['next_action_due'], message: t('Ange ett giltigt datum.') })
     }
     if (v.next_action === '' && v.next_action_due !== '') {
-      ctx.addIssue({ code: 'custom', path: ['next_action'], message: 'Ange en åtgärd för datumet.' })
+      ctx.addIssue({ code: 'custom', path: ['next_action'], message: t('Ange en åtgärd för datumet.') })
     }
   })
 export type NextStepInput = z.infer<typeof nextStepSchema>
 
 export const organizationSchema = z.object({
-  name: requiredText(2, 120, 'Namnet'),
+  name: requiredText(2, 120, msg('Namnet')),
 })
 
 export const newUserSchema = z
   .object({
-    full_name: requiredText(2, 120, 'Namnet'),
+    full_name: requiredText(2, 120, msg('Namnet')),
     email: z
       .string()
       .transform((s) => s.trim().toLowerCase())
-      .refine((s) => s.length <= 254 && EMAIL_RE.test(s), 'Ange en giltig e-postadress.'),
+      .refine((s) => s.length <= 254 && EMAIL_RE.test(s), { error: () => t('Ange en giltig e-postadress.') }),
     password: z
       .string()
-      .min(10, 'Lösenordet måste vara minst 10 tecken.')
-      .max(72, 'Lösenordet får vara högst 72 tecken.'),
+      .min(10, { error: () => t('Lösenordet måste vara minst 10 tecken.') })
+      .max(72, { error: () => t('Lösenordet får vara högst 72 tecken.') }),
     role: z.enum(['admin', 'customer']),
     organization_id: z.string(),
   })
   .superRefine((v, ctx) => {
     if (v.role === 'customer' && !v.organization_id) {
-      ctx.addIssue({ code: 'custom', path: ['organization_id'], message: 'Välj en organisation.' })
+      ctx.addIssue({ code: 'custom', path: ['organization_id'], message: t('Välj en organisation.') })
     }
   })
 export type NewUserInput = z.infer<typeof newUserSchema>

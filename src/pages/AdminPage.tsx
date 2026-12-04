@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import { useCreateOrganization, useCreateUser, useOrganizations, useProfiles } from '../api/hooks'
 import { useOrg } from '../auth/OrgProvider'
 import { useToast } from '../components/Toast'
-import { Badge, Button, Dialog, EmptyState, ErrorState, FormError, PageLoader, SelectField, TextField } from '../components/ui'
+import { Badge, Button, Dialog, EmptyState, ErrorState, FormError, PageLoader, PasswordField, SelectField, TextField } from '../components/ui'
+import { t } from '../i18n/i18n'
 import { toAppError } from '../lib/errors'
 import type { Organization, Profile } from '../lib/types'
 import { fieldErrors, generatePassword, newUserSchema, organizationSchema, type FieldErrors } from '../lib/validation'
@@ -35,31 +36,31 @@ export function AdminPage() {
     <section aria-labelledby="admin-title" className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center gap-3">
         <h1 id="admin-title" className="text-xl font-semibold text-slate-900">
-          Administration
+          {t('Administration')}
         </h1>
         <div className="ml-auto flex gap-2">
-          <Button onClick={() => setDialog('org')}>+ Ny organisation</Button>
+          <Button onClick={() => setDialog('org')}>{t('+ Ny organisation')}</Button>
           <Button variant="primary" onClick={() => setDialog('user')}>
-            + Nytt konto
+            {t('+ Nytt konto')}
           </Button>
         </div>
       </div>
       {!orgId && (
         <p className="rounded-md border border-blue-200 bg-blue-50 px-4 py-2.5 text-sm text-blue-900">
-          Välj ”Arbeta i organisationen” för att hantera tjänster, kandidater och tavla åt en kund.
+          {t('Välj ”Arbeta i organisationen” för att hantera tjänster, kandidater och tavla åt en kund.')}
         </p>
       )}
 
       <section aria-labelledby="orgs-h">
         <h2 id="orgs-h" className="mb-2 text-base font-semibold text-slate-800">
-          Kundorganisationer
+          {t('Kundorganisationer')}
         </h2>
         {orgs.isPending ? (
           <PageLoader />
         ) : orgs.isError ? (
           <ErrorState message={toAppError(orgs.error).message} onRetry={() => void orgs.refetch()} />
         ) : orgs.data.length === 0 ? (
-          <EmptyState title="Inga organisationer ännu">Skapa den första kundorganisationen.</EmptyState>
+          <EmptyState title={t('Inga organisationer ännu')}>{t('Skapa den första kundorganisationen.')}</EmptyState>
         ) : (
           <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {orgs.data.map((org) => {
@@ -68,11 +69,11 @@ export function AdminPage() {
                 <li key={org.id} className="flex flex-col gap-2 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
                   <div className="flex items-center gap-2">
                     <h3 className="font-semibold text-slate-900">{org.name}</h3>
-                    {orgId === org.id && <Badge tone="amber">Aktiv</Badge>}
+                    {orgId === org.id && <Badge tone="amber">{t('Aktiv')}</Badge>}
                   </div>
                   <ul className="text-sm text-slate-600">
                     {users.length === 0 ? (
-                      <li className="italic text-slate-400">Inga användare</li>
+                      <li className="italic text-slate-400">{t('Inga användare')}</li>
                     ) : (
                       users.map((u) => (
                         <li key={u.id}>
@@ -82,7 +83,7 @@ export function AdminPage() {
                     )}
                   </ul>
                   <Button size="sm" variant="primary" className="mt-auto self-start" onClick={() => workIn(org)}>
-                    Arbeta i organisationen
+                    {t('Arbeta i organisationen')}
                   </Button>
                 </li>
               )
@@ -93,7 +94,7 @@ export function AdminPage() {
 
       <section aria-labelledby="admins-h">
         <h2 id="admins-h" className="mb-2 text-base font-semibold text-slate-800">
-          Administratörer
+          {t('Administratörer')}
         </h2>
         {profiles.isError ? (
           <ErrorState message={toAppError(profiles.error).message} onRetry={() => void profiles.refetch()} />
@@ -108,10 +109,10 @@ export function AdminPage() {
         )}
       </section>
 
-      <Dialog open={dialog === 'org'} onClose={() => setDialog(null)} title="Ny organisation">
+      <Dialog open={dialog === 'org'} onClose={() => setDialog(null)} title={t('Ny organisation')}>
         {dialog === 'org' && <OrgForm onDone={() => setDialog(null)} />}
       </Dialog>
-      <Dialog open={dialog === 'user'} onClose={() => setDialog(null)} title="Nytt konto">
+      <Dialog open={dialog === 'user'} onClose={() => setDialog(null)} title={t('Nytt konto')}>
         {dialog === 'user' && (
           <UserForm
             orgs={orgs.data ?? []}
@@ -122,25 +123,30 @@ export function AdminPage() {
           />
         )}
       </Dialog>
-      <Dialog open={created !== null} onClose={() => setCreated(null)} title="Kontot skapades">
+      <Dialog open={created !== null} onClose={() => setCreated(null)} title={t('Kontot skapades')}>
         {created && (
           <div className="flex flex-col gap-3 text-sm">
             <p>
-              Kontot för <strong>{created.user.full_name}</strong> ({created.user.role === 'admin' ? 'administratör' : 'kund'}) är skapat.
+              {t('Kontot för {name} ({role}) är skapat.', {
+                name: created.user.full_name,
+                role: created.user.role === 'admin' ? t('administratör') : t('kund'),
+              })}
             </p>
             <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-amber-950">
-              Lösenordet visas bara nu och sparas inte i KandidatFlow. Lämna det till användaren på ett säkert sätt.
+              {t('Lösenordet visas bara nu och sparas inte i KandidatFlow. Lämna det till användaren på ett säkert sätt.')}
             </p>
-            <dl className="grid grid-cols-[100px_1fr] gap-y-1">
-              <dt className="text-slate-500">E-post</dt>
+            <dl className="grid grid-cols-[100px_1fr] items-center gap-y-1">
+              <dt className="text-slate-500">{t('E-post')}</dt>
               <dd className="font-mono">{created.user.email}</dd>
-              <dt className="text-slate-500">Lösenord</dt>
-              <dd className="font-mono break-all">{created.password}</dd>
+              <dt className="text-slate-500">{t('Lösenord')}</dt>
+              <dd>
+                <SecretValue value={created.password} />
+              </dd>
             </dl>
             <div className="flex justify-end gap-2">
-              <Button onClick={() => void navigator.clipboard?.writeText(created.password)}>Kopiera lösenord</Button>
+              <Button onClick={() => void navigator.clipboard?.writeText(created.password)}>{t('Kopiera lösenord')}</Button>
               <Button variant="primary" onClick={() => setCreated(null)}>
-                Klar
+                {t('Klar')}
               </Button>
             </div>
           </div>
@@ -169,7 +175,7 @@ function OrgForm({ onDone }: { onDone: () => void }) {
     setFormError(null)
     try {
       await create.mutateAsync(parsed.data.name)
-      toast('Organisationen skapades.')
+      toast(t('Organisationen skapades.'))
       onDone()
     } catch (err) {
       setFormError(toAppError(err).message)
@@ -179,11 +185,11 @@ function OrgForm({ onDone }: { onDone: () => void }) {
   return (
     <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
       <FormError message={formError} />
-      <TextField label="Namn" required maxLength={120} value={name} error={errors.name} onChange={(e) => setName(e.target.value)} />
+      <TextField label={t('Namn')} required maxLength={120} value={name} error={errors.name} onChange={(e) => setName(e.target.value)} />
       <div className="flex justify-end gap-2">
-        <Button onClick={onDone}>Avbryt</Button>
+        <Button onClick={onDone}>{t('Avbryt')}</Button>
         <Button type="submit" variant="primary" loading={create.isPending}>
-          Skapa
+          {t('Skapa')}
         </Button>
       </div>
     </form>
@@ -232,11 +238,11 @@ function UserForm({
     <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
       <FormError message={formError} />
       <fieldset className="flex flex-col gap-1">
-        <legend className="mb-1 text-sm font-medium text-slate-800">Roll</legend>
+        <legend className="mb-1 text-sm font-medium text-slate-800">{t('Roll')}</legend>
         {(
           [
-            ['customer', 'Kund – arbetar i en organisation'],
-            ['admin', 'Administratör – hanterar hela plattformen'],
+            ['customer', t('Kund – arbetar i en organisation')],
+            ['admin', t('Administratör – hanterar hela plattformen')],
           ] as const
         ).map(([role, label]) => (
           <label key={role} className="flex items-center gap-2 text-sm">
@@ -253,13 +259,13 @@ function UserForm({
       </fieldset>
       {values.role === 'customer' && (
         <SelectField
-          label="Organisation"
+          label={t('Organisation')}
           required
           value={values.organization_id}
           error={errors.organization_id}
           onChange={(e) => setValues({ ...values, organization_id: e.target.value })}
         >
-          <option value="">Välj organisation…</option>
+          <option value="">{t('Välj organisation…')}</option>
           {orgs.map((o) => (
             <option key={o.id} value={o.id}>
               {o.name}
@@ -268,7 +274,7 @@ function UserForm({
         </SelectField>
       )}
       <TextField
-        label="Namn"
+        label={t('Namn')}
         required
         maxLength={120}
         value={values.full_name}
@@ -276,7 +282,7 @@ function UserForm({
         onChange={(e) => setValues({ ...values, full_name: e.target.value })}
       />
       <TextField
-        label="E-post"
+        label={t('E-post')}
         type="email"
         required
         autoComplete="off"
@@ -287,26 +293,41 @@ function UserForm({
       />
       <div className="flex items-end gap-2">
         <div className="flex-1">
-          <TextField
-            label="Startlösenord"
+          <PasswordField
+            label={t('Startlösenord')}
             required
             autoComplete="new-password"
-            hint="Minst 10 tecken. Visas en gång efter att kontot skapats."
+            hint={t('Minst 10 tecken. Dolt som standard – visas en gång efter att kontot skapats.')}
             value={values.password}
             error={errors.password}
             onChange={(e) => setValues({ ...values, password: e.target.value })}
           />
         </div>
         <Button className="mb-5" onClick={() => setValues({ ...values, password: generatePassword() })}>
-          Generera
+          {t('Generera')}
         </Button>
       </div>
       <div className="flex justify-end gap-2">
-        <Button onClick={() => onDone(null)}>Avbryt</Button>
+        <Button onClick={() => onDone(null)}>{t('Avbryt')}</Button>
         <Button type="submit" variant="primary" loading={create.isPending}>
-          Skapa konto
+          {t('Skapa konto')}
         </Button>
       </div>
     </form>
+  )
+}
+
+/** Shows a secret masked by default so it doesn't end up in screenshots or screen recordings. */
+function SecretValue({ value }: { value: string }) {
+  const [visible, setVisible] = useState(false)
+  return (
+    <span className="flex items-center gap-2">
+      <span className="font-mono break-all" data-testid="secret-value">
+        {visible ? value : '•'.repeat(Math.min(value.length, 16))}
+      </span>
+      <Button size="sm" aria-pressed={visible} onClick={() => setVisible((v) => !v)}>
+        {visible ? t('Dölj') : t('Visa')}
+      </Button>
+    </span>
   )
 }

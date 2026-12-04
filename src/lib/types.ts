@@ -1,15 +1,26 @@
+import { t } from '../i18n/i18n'
+
 export type Role = 'admin' | 'customer'
 
 export const STAGES = ['ny', 'granskning', 'intervju', 'erbjudande', 'anstalld', 'avslagen'] as const
 export type Stage = (typeof STAGES)[number]
 
-export const STAGE_LABELS: Record<Stage, string> = {
-  ny: 'Ny',
-  granskning: 'Granskning',
-  intervju: 'Intervju',
-  erbjudande: 'Erbjudande',
-  anstalld: 'Anställd',
-  avslagen: 'Avslagen',
+/** Display name of a stage in the current UI language. */
+export function stageLabel(stage: Stage): string {
+  switch (stage) {
+    case 'ny':
+      return t('Ny')
+    case 'granskning':
+      return t('Granskning')
+    case 'intervju':
+      return t('Intervju')
+    case 'erbjudande':
+      return t('Erbjudande')
+    case 'anstalld':
+      return t('Anställd')
+    case 'avslagen':
+      return t('Avslagen')
+  }
 }
 
 /** Stages where the recruitment is finished; open reminders are not active there. */
