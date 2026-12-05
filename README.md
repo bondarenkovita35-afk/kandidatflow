@@ -52,6 +52,82 @@ Browser (React SPA, publishable anon key only)
 | `cv_analyses` | Saved AI results (written only by the Edge Function) |
 | `ai_request_log` | Server-only log used for AI rate limiting (reserved atomically by `reserve_ai_request`) |
 
+**Database diagram**
+
+```mermaid
+erDiagram
+    AUTH_USERS ||--o| PROFILES : "has profile"
+    ORGANIZATIONS |o--o{ PROFILES : "customer users"
+    ORGANIZATIONS ||--o{ JOBS : has
+    ORGANIZATIONS ||--o{ CANDIDATES : has
+    ORGANIZATIONS ||--o{ APPLICATIONS : has
+    CANDIDATES ||--o{ APPLICATIONS : "applies via"
+    JOBS ||--o{ APPLICATIONS : receives
+    APPLICATIONS ||--o{ CV_ANALYSES : "AI results"
+    AUTH_USERS ||--o{ AI_REQUEST_LOG : "rate limit"
+
+    AUTH_USERS {
+        uuid id PK "Supabase Auth"
+        text email
+        jsonb raw_app_meta_data "role, organization_id (server-written)"
+    }
+    PROFILES {
+        uuid id PK "FK auth.users"
+        text role "admin | customer"
+        uuid organization_id FK "null for admins"
+        text full_name
+        text email
+    }
+    ORGANIZATIONS {
+        uuid id PK
+        text name "unique, case-insensitive"
+    }
+    JOBS {
+        uuid id PK
+        uuid organization_id FK
+        text title
+        text description
+        text requirements
+        text status "open | archived"
+    }
+    CANDIDATES {
+        uuid id PK
+        uuid organization_id FK
+        text full_name
+        text email "optional"
+        text linkedin_url "optional, https linkedin.com only"
+        text experience_summary
+        text cv_text
+    }
+    APPLICATIONS {
+        uuid id PK
+        uuid organization_id FK
+        uuid candidate_id FK "composite FK with organization_id"
+        uuid job_id FK "composite FK with organization_id"
+        text stage "ny ... avslagen"
+        text next_action "Next step"
+        date next_action_due "calendar date, Stockholm"
+        boolean next_action_done
+    }
+    CV_ANALYSES {
+        uuid id PK
+        uuid organization_id FK
+        uuid application_id FK "composite FK with organization_id"
+        jsonb result
+        text model
+    }
+    AI_REQUEST_LOG {
+        bigint id PK
+        uuid user_id FK
+        timestamptz created_at
+    }
+```
+
+All tenant tables also have `created_at` / `updated_at` (and `created_by` where useful).
+`applications` and `cv_analyses` reference their candidate, job and application through
+**composite foreign keys `(id, organization_id)`**, so a row can never point to data in another
+organization. `(candidate_id, job_id)` is unique: a candidate is linked to a job at most once.
+
 **Security model (short)**
 
 - RLS is enabled on all tables. Customers can only access rows with their own `organization_id`;
