@@ -20,6 +20,50 @@ The UI is in Swedish with an SV / EN language switch; code and documentation are
 | [AI_USAGE.md](AI_USAGE.md) | Where AI tools were used and how the output was verified |
 | [DEMO_SCRIPT.md](DEMO_SCRIPT.md) | 5-minute demo script |
 
+## For the reviewer
+
+Live: **<https://kandidatflow.vercel.app>** (the reviewer's admin login is sent by e-mail).
+
+1. Sign in with the admin account. Under **Administration → Arbeta i organisationen** open one of
+   the two fictional demo organizations (*Nordljus Tech AB*, *Fjällvind Bygg & Design AB*) to see
+   the board, jobs and candidates the way the customer sees them.
+2. Optional: create your own organization and a customer account (**+ Nytt konto**) and sign in
+   as that customer in a private window. The customer has no admin menu and only sees its own data.
+3. Switch the language with **SV / EN** in the top right corner.
+4. Code: frontend in `src/`, database schema and security rules (RLS) in `supabase/migrations/`,
+   server functions in `supabase/functions/`, tests in `tests/`.
+
+## Beyond the assignment
+
+Added on top of the required features to make the product useful for a first customer:
+
+- **Next step reminders:** each candidate can get a next action with a due date. The board can be
+  filtered on *Idag* (today) and *Försenade* (overdue); overdue reminders are shown in red. Dates
+  use Swedish time, and hired or rejected candidates don't count as active reminders.
+- **Swedish / English:** the whole UI can be switched; the choice is saved and the AI analysis
+  answers in the chosen language.
+- **One candidate, several jobs:** with a separate stage per job.
+- **Accessible board:** every card has a stage dropdown that works with keyboard and screen
+  readers; drag and drop is an extra.
+- **Filters in the URL:** job, name and reminder filters survive a reload and can be shared.
+- **Job archiving** instead of deletion, so candidates and history are kept.
+- **Candidate deletion (GDPR):** removes the candidate with all applications, reminders and AI
+  analyses.
+- **Masked passwords** in all forms and in the "account created" dialog, so they don't show up in
+  screenshots or recordings.
+- **AI quote verification:** every quote the AI cites is checked against the CV text; a
+  requirement is only shown as supported if the quote is really there, otherwise it is marked
+  *Kräver kontroll* (needs review).
+
+## AI feature status
+
+The AI CV review is built and deployed, but **no AI key is configured in the public demo**, so the
+app clearly says the feature is not configured instead of showing invented results. Implemented
+and tested: access control, an atomic per-user rate limit in the database, a timeout covering the
+whole response, quote verification and removal of name and contact details before the text is
+sent (best effort, so users are asked not to paste sensitive data). The analysis with a real model
+has not been tested in the public environment.
+
 ## Tech stack
 
 - React 19 + TypeScript (strict) + Vite, Tailwind CSS, TanStack Query, React Router, dnd-kit, zod
